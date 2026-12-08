@@ -1,0 +1,57 @@
+/* Design tokens: one place for every colour, size and spacing value.
+   Contrast checked against WCAG AA (4.5:1 for normal text). */
+:root {
+  /* Deep navy: the main brand colour */
+  --brand-900: #0e1a33;
+  --brand-800: #14213d;
+  --brand-700: #1d3461;
+  --brand-600: #2b4a80;
+  --brand-100: #dde4f2;
+  --brand-50: #f1f4fa;
+
+  /* Amber: the parcel-label accent, used sparingly */
+  --accent-700: #8a5a00;
+  --accent-500: #f4a100;
+  --accent-50: #fff6e0;
+
+  /* Neutrals */
+  --ink: #161b26;
+  --ink-muted: #4a5468;
+  --line: #d9dee8;
+  --surface: #f7f8fb;
+  --white: #ffffff;
+
+  /* Feedback */
+  --error: #b42318;
+  --error-bg: #fdecea;
+  --success: #116b3f;
+  --success-bg: #e8f5ee;
+
+  /* Type: system fonts only, so nothing loads from a CDN */
+  --font-body:
+    system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif;
+  --font-heading: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+  --text-3xl: clamp(2rem, 1.4rem + 2.6vw, 3rem);
+
+  /* Spacing scale */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4.5rem;
+
+  --radius-sm: 6px;
+  --radius: 12px;
+  --radius-lg: 20px;
+  --shadow: 0 1px 2px rgb(14 26 51 / 6%), 0 4px 16px rgb(14 26 51 / 7%);
+  --max-width: 72rem;
+  --focus-ring: 0 0 0 3px var(--white), 0 0 0 6px var(--accent-700);
+}
