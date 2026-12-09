@@ -1,0 +1,148 @@
+name: ParcelPath CI/CD
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  # ============================================================================
+  # JOB 1: Test & Build (Runs on every Pull Request AND every push to main)
+  # ============================================================================
+  test:
+    name: Test and Build
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: parcelpath
+          POSTGRES_PASSWORD: parcelpath
+          POSTGRES_DB: parcelpath_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout repository code
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 26
+        uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+
+      - name: Install and test backend
+        working-directory: backend
+        env:
+          TEST_DATABASE_URL: postgres://parcelpath:parcelpath@localhost:5432/parcelpath_test
+          TEST_REDIS_URL: redis://localhost:6379/1
+        run: |
+          npm ci
+          npm run lint
+          npm test
+
+      - name: Install, test, and build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run lint
+          npm test
+          npm run build
+
+      - name: Upload built frontend files for deploy job
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v7
+        with:
+          name: frontend-dist
+          path: frontend/dist
+
+  # ============================================================================
+  # JOB 2: Deploy & Verify (Runs ONLY after merge/push to main)
+  # ============================================================================
+  deploy:
+    name: Deploy to EC2
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository code
+        uses: actions/checkout@v7
+
+      - name: Download built frontend files
+        uses: actions/download-artifact@v8
+        with:
+          name: frontend-dist
+          path: frontend/dist
+
+      - name: Package application files
+        run: |
+          tar -czf parcelpath-release.tar.gz backend database frontend/dist
+
+      - name: Configure SSH key
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.EC2_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "${{ secrets.EC2_HOST }}" >> ~/.ssh/known_hosts
+
+      - name: Copy release archive to EC2 server
+        run: |
+          scp -i ~/.ssh/deploy_key parcelpath-release.tar.gz ${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }}:/tmp/parcelpath-release.tar.gz
+
+      - name: Install, migrate database, and restart API on EC2
+        run: |
+          ssh -i ~/.ssh/deploy_key ${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }} << 'EOF'
+            set -euo pipefail
+            APP_DIR="/var/www/parcelpath"
+            ENV_FILE="/etc/parcelpath/parcelpath.env"
+
+            # 1. Extract new files into /var/www/parcelpath
+            sudo mkdir -p "$APP_DIR"
+            sudo tar -xzf /tmp/parcelpath-release.tar.gz -C "$APP_DIR"
+            rm -f /tmp/parcelpath-release.tar.gz
+            sudo chown -R parcelpath:parcelpath "$APP_DIR"
+
+            # 2. Install production-only backend packages
+            cd "$APP_DIR/backend"
+            sudo -u parcelpath npm ci --omit=dev
+
+            # 3. Update APP_VERSION in the env file so /api/health shows this deploy
+            RELEASE_TAG=$(date -u +%Y%m%d-%H%M%S)
+            sudo sed -i "s/^APP_VERSION=.*/APP_VERSION=$RELEASE_TAG/" "$ENV_FILE"
+
+            # 4. Run database migrations and seed data
+            sudo -u parcelpath node --env-file="$ENV_FILE" scripts/migrate.js
+            sudo -u parcelpath node --env-file="$ENV_FILE" scripts/seed.js
+
+            # 5. Restart the systemd API service
+            sudo systemctl restart parcelpath
+            sleep 3
+          EOF
+
+      - name: Check live /api/health endpoint (Requirement R10)
+        run: |
+          RESPONSE=$(curl -fsS "http://${{ secrets.EC2_HOST }}/api/health")
+          echo "Health response: $RESPONSE"
+          echo "$RESPONSE" | grep -q '"status":"ok"'
+
+      - name: Run Python smoke test against live site (Requirement R12)
+        run: |
+          python3 scripts/smoke_test.py "http://${{ secrets.EC2_HOST }}"
