@@ -89,7 +89,8 @@ jobs:
 
       - name: Package application files
         run: |
-          tar -czf parcelpath-release.tar.gz backend database frontend/dist
+          tar -czf parcelpath-release.tar.gz backend database frontend/dist scripts
+          chmod +x "$APP_DIR/scripts/monitor.sh
 
       - name: Configure SSH key
         run: |
@@ -132,12 +133,12 @@ jobs:
             sleep 3
           EOF
 
-      - name: Check live /api/health endpoint (Requirement R10)
+      - name: Check live /api/health endpoint
         run: |
           RESPONSE=$(curl -fsS "http://${{ secrets.EC2_HOST }}/api/health")
           echo "Health response: $RESPONSE"
           echo "$RESPONSE" | grep -q '"status":"ok"'
 
-      - name: Run Python smoke test against live site (Requirement R12)
+      - name: Run Python smoke test against live site
         run: |
           python3 scripts/smoke_test.py "http://${{ secrets.EC2_HOST }}"
