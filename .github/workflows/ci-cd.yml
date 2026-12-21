@@ -90,7 +90,7 @@ jobs:
       - name: Package application files
         run: |
           tar -czf parcelpath-release.tar.gz backend database frontend/dist scripts
-          chmod +x "$APP_DIR/scripts/monitor.sh
+          
 
       - name: Configure SSH key
         run: |
@@ -115,6 +115,7 @@ jobs:
             sudo tar -xzf /tmp/parcelpath-release.tar.gz -C "$APP_DIR"
             rm -f /tmp/parcelpath-release.tar.gz
             sudo chown -R parcelpath:parcelpath "$APP_DIR"
+            sudo chmod +x "$APP_DIR/scripts/monitor.sh"
 
             # 2. Install production-only backend packages
             cd "$APP_DIR/backend"
